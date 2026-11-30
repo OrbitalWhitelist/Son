@@ -23,10 +23,33 @@ export default {
     }
 
     if (interaction.type === 3) {
-      return Response.json({ 
-        type: 4, 
-        data: { content: "✅ Cookie copied to clipboard!", flags: 64 } 
-      });
+      const customId = interaction.data.custom_id;
+      
+      if (customId === "copy_pc" || customId === "copy_mobile") {
+        let cookie = "Cookie expired or not found.";
+        
+        try {
+          if (env.BOT_KV) {
+            cookie = await env.BOT_KV.get(`cookie_${interaction.message.id}`) || cookie;
+          } else {
+             cookie = "KV Storage is not configured.";
+          }
+        } catch(e) {
+          cookie = "Failed to retrieve cookie.";
+        }
+
+        const formattedCookie = customId === "copy_pc" 
+          ? `\`\`\`\n${cookie}\n\`\`\`` 
+          : `\`${cookie}\``;
+
+        return Response.json({
+          type: 4,
+          data: {
+            content: formattedCookie,
+            flags: 64
+          }
+        });
+      }
     }
 
     return Response.json({ type: 4, data: { content: "Unknown" } });
@@ -81,7 +104,7 @@ async function handleReset(interaction, rawCookie, env) {
     if (resetRes.ok) {
       const newCookie = extractCookie(resetRes);
       if (newCookie) {
-        return await sendSuccess(webhookUrl, token, newCookie);
+        return await sendSuccess(webhookUrl, token, newCookie, env);
       }
     }
     
@@ -107,31 +130,38 @@ async function updateDiscord(url, token, embed) {
   });
 }
 
-async function sendSuccess(url, token, newCookie) {
+async function sendSuccess(url, token, newCookie, env) {
   const successEmbed = {
     color: 0xFFFFFF,
     description: "✧ **Session Killed!**\n" +
       `────\n` +
       `⭑ New Session Created!\n` +
       `⭑ Old session destroyed.\n` +
-      `⭑ Your credentials were not logged.\n\n` +
-      `\`\`\`\n${newCookie}\n\`\`\``,
+      `⭑ Your credentials were not logged.`,
     image: {
-      url: "https://files.catbox.moe/if7wuk.gif"
+      url: "https://savedly.net/f/9zzr5fe9"
     }
   };
 
   const components = [{
     type: 1,
-    components: [{
-      type: 2,
-      style: 1,
-      label: "Copy Cookie",
-      custom_id: "copy_cookie"
-    }]
+    components: [
+      {
+        type: 2,
+        style: 2,
+        label: "Copy PC",
+        custom_id: "copy_pc"
+      },
+      {
+        type: 2,
+        style: 2,
+        label: "Copy Mobile",
+        custom_id: "copy_mobile"
+      }
+    ]
   }];
 
-  await fetch(url, {
+  const msgRes = await fetch(url, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", "Authorization": `Bot ${token}` },
     body: JSON.stringify({ 
@@ -139,15 +169,23 @@ async function sendSuccess(url, token, newCookie) {
       components: components
     })
   });
+
+  // Save the cookie to KV so the buttons can retrieve it later
+  if (env.BOT_KV && msgRes.ok) {
+    try {
+      const msgData = await msgRes.json();
+      await env.BOT_KV.put(`cookie_${msgData.id}`, newCookie, { expirationTtl: 3600 });
+    } catch (e) {
+      console.error("Failed to save to KV:", e);
+    }
+  }
 }
 
 function buildErrorEmbed(description) {
   return {
     color: 0xFFFFFF,
     description: description,
-    image: {
-      url: "https://files.catbox.moe/if7wuk.gif"
-    }
+    image: { url: "https://savedly.net/f/9zzr5fe9" }
   };
 }
 
@@ -155,9 +193,7 @@ function buildProgressEmbed(description) {
   return {
     color: 0xFFFFFF,
     description: description,
-    image: {
-      url: "https://files.catbox.moe/if7wuk.gif"
-    }
+    image: { url: "https://savedly.net/f/9zzr5fe9" }
   };
 }
 
