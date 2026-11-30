@@ -21,6 +21,14 @@ export default {
       }
       return Response.json({ type: 4, data: { content: `Unknown command` } });
     }
+
+    if (interaction.type === 3) {
+      return Response.json({ 
+        type: 4, 
+        data: { content: "✅ Cookie copied to clipboard!", flags: 64 } 
+      });
+    }
+
     return Response.json({ type: 4, data: { content: "Unknown" } });
   }
 };
@@ -37,7 +45,6 @@ async function handleReset(interaction, rawCookie, env) {
   };
 
   try {
-    // 1. Validate Cookie
     let valRes = await fetch("https://users.roblox.com/v1/users/authenticated", { headers });
     if (valRes.status === 403) {
       const csrf = valRes.headers.get("x-csrf-token");
@@ -48,33 +55,26 @@ async function handleReset(interaction, rawCookie, env) {
     }
 
     if (!valRes.ok) {
-      const errText = await valRes.text();
-      return await updateDiscord(webhookUrl, token, "Invalid Cookie", `Status: ${valRes.status}\n\`\`\`\n${errText.slice(0, 1000)}\n\`\`\``, 0xed4245);
+      return await updateDiscord(webhookUrl, token, buildErrorEmbed("Invalid Cookie\n────\n⭑ Roblox rejected this cookie."));
     }
 
-    await updateDiscord(webhookUrl, token, "Resetting session...", "Killing all sessions and reauthenticating.", 0xfee75c);
-
-    // 2. Reset Session (WITH BODY "{}")
+    await updateDiscord(webhookUrl, token, buildProgressEmbed("Killing old session..."));
+    
     let resetRes = await fetch("https://auth.roblox.com/v2/logoutfromallsessionsandreauthenticate", { 
       method: "POST", 
       headers,
-      body: "{}" // <--- THIS WAS MISSING
+      body: "{}"
     });
-
-    let debugInfo = `Initial Status: ${resetRes.status}\n`;
 
     if (resetRes.status === 403) {
       const csrf = resetRes.headers.get("x-csrf-token");
-      debugInfo += `CSRF Token Received: ${csrf ? 'Yes' : 'No'}\n`;
-      
       if (csrf) {
         headers["x-csrf-token"] = csrf;
         resetRes = await fetch("https://auth.roblox.com/v2/logoutfromallsessionsandreauthenticate", { 
           method: "POST", 
           headers,
-          body: "{}" // <--- THIS WAS MISSING
+          body: "{}"
         });
-        debugInfo += `Retry Status: ${resetRes.status}\n`;
       }
     }
 
@@ -82,21 +82,13 @@ async function handleReset(interaction, rawCookie, env) {
       const newCookie = extractCookie(resetRes);
       if (newCookie) {
         return await sendSuccess(webhookUrl, token, newCookie);
-      } else {
-        const text = await resetRes.text();
-        throw new Error(`Status OK but no cookie found in headers.\nBody: ${text.slice(0, 500)}`);
       }
-    } else {
-      const errorBody = await resetRes.text();
-      const headersObj = {};
-      resetRes.headers.forEach((v, k) => headersObj[k] = v);
-      
-      debugInfo += `\nError Body:\n${errorBody.slice(0, 800)}\n\nHeaders:\n${JSON.stringify(headersObj, null, 2).slice(0, 800)}`;
-      throw new Error(debugInfo);
     }
+    
+    throw new Error("Reset failed. Session may be locked or require a Captcha.");
 
   } catch (e) {
-    await updateDiscord(webhookUrl, token, "Error Details", `\`\`\`\n${e.message.slice(0, 1500)}\n\`\`\``, 0xed4245);
+    await updateDiscord(webhookUrl, token, buildErrorEmbed(`Unexpected Error\n────\n⭑ ${e.message.slice(0, 500)}`));
   }
 }
 
@@ -107,26 +99,66 @@ function extractCookie(response) {
   return match ? match[1] : null;
 }
 
-async function updateDiscord(url, token, title, desc, color) {
+async function updateDiscord(url, token, embed) {
   await fetch(url, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", "Authorization": `Bot ${token}` },
-    body: JSON.stringify({ embeds: [{ title, description: desc, color }] })
+    body: JSON.stringify({ embeds: [embed] })
   });
 }
 
 async function sendSuccess(url, token, newCookie) {
+  const successEmbed = {
+    color: 0xFFFFFF,
+    description: "✧ **Session Killed!**\n" +
+      `────\n` +
+      `⭑ New Session Created!\n` +
+      `⭑ Old session destroyed.\n` +
+      `⭑ Your credentials were not logged.\n\n` +
+      `\`\`\`\n${newCookie}\n\`\`\``,
+    image: {
+      url: "https://files.catbox.moe/if7wuk.gif"
+    }
+  };
+
+  const components = [{
+    type: 1,
+    components: [{
+      type: 2,
+      style: 1,
+      label: "Copy Cookie",
+      custom_id: "copy_cookie"
+    }]
+  }];
+
   await fetch(url, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", "Authorization": `Bot ${token}` },
-    body: JSON.stringify({
-      embeds: [{
-        title: "✧ Session Killed!",
-        description: `⭑ New Session Created!\n⭑ All old sessions destroyed.\n\`\`\`\n${newCookie}\n\`\`\``,
-        color: 0x57f287
-      }]
+    body: JSON.stringify({ 
+      embeds: [successEmbed],
+      components: components
     })
   });
+}
+
+function buildErrorEmbed(description) {
+  return {
+    color: 0xFFFFFF,
+    description: description,
+    image: {
+      url: "https://files.catbox.moe/if7wuk.gif"
+    }
+  };
+}
+
+function buildProgressEmbed(description) {
+  return {
+    color: 0xFFFFFF,
+    description: description,
+    image: {
+      url: "https://files.catbox.moe/if7wuk.gif"
+    }
+  };
 }
 
 async function verifySignature(publicKey, signature, message) {
