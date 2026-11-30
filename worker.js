@@ -32,11 +32,21 @@ async function handleReset(interaction, rawCookie, env) {
   const headers = {
     "Cookie": `.ROBLOSECURITY=${rawCookie}`,
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Content-Type": "application/json"
+    "Content-Type": "application/json",
+    "Accept": "application/json"
   };
 
   try {
-    const valRes = await fetch("https://users.roblox.com/v1/users/authenticated", { headers });
+    // 1. Validate Cookie
+    let valRes = await fetch("https://users.roblox.com/v1/users/authenticated", { headers });
+    if (valRes.status === 403) {
+      const csrf = valRes.headers.get("x-csrf-token");
+      if (csrf) {
+        headers["x-csrf-token"] = csrf;
+        valRes = await fetch("https://users.roblox.com/v1/users/authenticated", { headers });
+      }
+    }
+
     if (!valRes.ok) {
       const errText = await valRes.text();
       return await updateDiscord(webhookUrl, token, "Invalid Cookie", `Status: ${valRes.status}\n\`\`\`\n${errText.slice(0, 1000)}\n\`\`\``, 0xed4245);
@@ -44,9 +54,11 @@ async function handleReset(interaction, rawCookie, env) {
 
     await updateDiscord(webhookUrl, token, "Resetting session...", "Killing all sessions and reauthenticating.", 0xfee75c);
 
+    // 2. Reset Session (WITH BODY "{}")
     let resetRes = await fetch("https://auth.roblox.com/v2/logoutfromallsessionsandreauthenticate", { 
       method: "POST", 
-      headers 
+      headers,
+      body: "{}" // <--- THIS WAS MISSING
     });
 
     let debugInfo = `Initial Status: ${resetRes.status}\n`;
@@ -59,7 +71,8 @@ async function handleReset(interaction, rawCookie, env) {
         headers["x-csrf-token"] = csrf;
         resetRes = await fetch("https://auth.roblox.com/v2/logoutfromallsessionsandreauthenticate", { 
           method: "POST", 
-          headers 
+          headers,
+          body: "{}" // <--- THIS WAS MISSING
         });
         debugInfo += `Retry Status: ${resetRes.status}\n`;
       }
