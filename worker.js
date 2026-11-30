@@ -38,33 +38,49 @@ async function handleReset(interaction, rawCookie, env) {
   try {
     const valRes = await fetch("https://users.roblox.com/v1/users/authenticated", { headers });
     if (!valRes.ok) {
-      return await updateDiscord(webhookUrl, token, "Invalid Cookie", "Roblox rejected this cookie.", 0xed4245);
+      const errText = await valRes.text();
+      return await updateDiscord(webhookUrl, token, "Invalid Cookie", `Status: ${valRes.status}\n\`\`\`\n${errText.slice(0, 1000)}\n\`\`\``, 0xed4245);
     }
 
     await updateDiscord(webhookUrl, token, "Resetting session...", "Killing all sessions and reauthenticating.", 0xfee75c);
 
-    const resetRes = await fetch("https://auth.roblox.com/v2/logoutfromallsessionsandreauthenticate", { 
+    let resetRes = await fetch("https://auth.roblox.com/v2/logoutfromallsessionsandreauthenticate", { 
       method: "POST", 
       headers 
     });
-    
+
+    let debugInfo = `Initial Status: ${resetRes.status}\n`;
+
     if (resetRes.status === 403) {
       const csrf = resetRes.headers.get("x-csrf-token");
+      debugInfo += `CSRF Token Received: ${csrf ? 'Yes' : 'No'}\n`;
+      
       if (csrf) {
         headers["x-csrf-token"] = csrf;
-        const retryRes = await fetch("https://auth.roblox.com/v2/logoutfromallsessionsandreauthenticate", { 
+        resetRes = await fetch("https://auth.roblox.com/v2/logoutfromallsessionsandreauthenticate", { 
           method: "POST", 
           headers 
         });
-        const newCookie = extractCookie(retryRes);
-        if (newCookie) return await sendSuccess(webhookUrl, token, newCookie);
+        debugInfo += `Retry Status: ${resetRes.status}\n`;
       }
-    } else {
-      const newCookie = extractCookie(resetRes);
-      if (newCookie) return await sendSuccess(webhookUrl, token, newCookie);
     }
 
-    throw new Error("Failed to get new cookie from Roblox. The session may be locked or require a Captcha.");
+    if (resetRes.ok) {
+      const newCookie = extractCookie(resetRes);
+      if (newCookie) {
+        return await sendSuccess(webhookUrl, token, newCookie);
+      } else {
+        const text = await resetRes.text();
+        throw new Error(`Status OK but no cookie found in headers.\nBody: ${text.slice(0, 500)}`);
+      }
+    } else {
+      const errorBody = await resetRes.text();
+      const headersObj = {};
+      resetRes.headers.forEach((v, k) => headersObj[k] = v);
+      
+      debugInfo += `\nError Body:\n${errorBody.slice(0, 800)}\n\nHeaders:\n${JSON.stringify(headersObj, null, 2).slice(0, 800)}`;
+      throw new Error(debugInfo);
+    }
 
   } catch (e) {
     await updateDiscord(webhookUrl, token, "Error Details", `\`\`\`\n${e.message.slice(0, 1500)}\n\`\`\``, 0xed4245);
