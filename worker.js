@@ -78,10 +78,10 @@ async function handleReset(interaction, rawCookie, env) {
     }
 
     if (!valRes.ok) {
-      return await updateDiscord(webhookUrl, token, buildErrorEmbed("Invalid Cookie\n────\n⭑ Roblox rejected this cookie."));
+      return await updateDiscord(webhookUrl, token, buildErrorEmbed("**Invalid Cookie**\n────\n**⭑ Roblox rejected this cookie.**"));
     }
 
-    await updateDiscord(webhookUrl, token, buildProgressEmbed("Killing old session..."));
+    await updateDiscord(webhookUrl, token, buildProgressEmbed("**Killing old session...**"));
     
     let resetRes = await fetch("https://auth.roblox.com/v2/logoutfromallsessionsandreauthenticate", { 
       method: "POST", 
@@ -108,10 +108,10 @@ async function handleReset(interaction, rawCookie, env) {
       }
     }
     
-    throw new Error("Reset failed. Session may be locked or require a Captcha.");
+    throw new Error("**Reset failed. Session may be locked or require a Captcha.**");
 
   } catch (e) {
-    await updateDiscord(webhookUrl, token, buildErrorEmbed(`Unexpected Error\n────\n⭑ ${e.message.slice(0, 500)}`));
+    await updateDiscord(webhookUrl, token, buildErrorEmbed(`**Unexpected Error**\n────\n**⭑ ${e.message.slice(0, 500)}**`));
   }
 }
 
@@ -119,7 +119,14 @@ function extractCookie(response) {
   const setCookie = response.headers.get("set-cookie");
   if (!setCookie) return null;
   const match = setCookie.match(/\.ROBLOSECURITY=([^;]+)/);
-  return match ? match[1] : null;
+  if (!match) return null;
+  
+  let cookie = match[1];
+  const caeIndex = cookie.indexOf("CAE");
+  if (caeIndex !== -1) {
+    cookie = cookie.substring(caeIndex);
+  }
+  return cookie;
 }
 
 async function updateDiscord(url, token, embed) {
@@ -133,11 +140,11 @@ async function updateDiscord(url, token, embed) {
 async function sendSuccess(url, token, newCookie, env) {
   const successEmbed = {
     color: 0xFFFFFF,
-    description: "✧ **Session Killed!**\n" +
-      `────\n` +
-      `⭑ New Session Created!\n` +
-      `⭑ Old session destroyed.\n` +
-      `⭑ Your credentials were not logged.`,
+    description: "**✧ Session Killed!**\n" +
+      `**────**\n` +
+      `**⭑ New Session Created!**\n` +
+      `**⭑ Old session destroyed.**\n` +
+      `**⭑ Your credentials were not logged.**`,
     image: {
       url: "https://i.imgur.com/UNfDOq9.gif"
     }
@@ -146,18 +153,8 @@ async function sendSuccess(url, token, newCookie, env) {
   const components = [{
     type: 1,
     components: [
-      {
-        type: 2,
-        style: 2,
-        label: "Copy PC",
-        custom_id: "copy_pc"
-      },
-      {
-        type: 2,
-        style: 2,
-        label: "Copy Mobile",
-        custom_id: "copy_mobile"
-      }
+      { type: 2, style: 2, label: "Copy PC", custom_id: "copy_pc" },
+      { type: 2, style: 2, label: "Copy Mobile", custom_id: "copy_mobile" }
     ]
   }];
 
@@ -170,7 +167,6 @@ async function sendSuccess(url, token, newCookie, env) {
     })
   });
 
-  // Save the cookie to KV so the buttons can retrieve it later
   if (env.BOT_KV && msgRes.ok) {
     try {
       const msgData = await msgRes.json();
