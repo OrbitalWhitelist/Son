@@ -139,7 +139,7 @@ async function sendSuccess(url, token, newCookie, env) {
       `⭑ Old session destroyed.\n` +
       `⭑ Your credentials were not logged.`,
     image: {
-      url: "https://savedly.net/f/9zzr5fe9"
+      url: "https://i.imgur.com/UNfDOq9.gif"
     }
   };
 
@@ -185,7 +185,7 @@ function buildErrorEmbed(description) {
   return {
     color: 0xFFFFFF,
     description: description,
-    image: { url: "https://savedly.net/f/9zzr5fe9" }
+    image: { url: "https://i.imgur.com/UNfDOq9.gif" }
   };
 }
 
@@ -193,7 +193,7 @@ function buildProgressEmbed(description) {
   return {
     color: 0xFFFFFF,
     description: description,
-    image: { url: "https://savedly.net/f/9zzr5fe9" }
+    image: { url: "https://i.imgur.com/UNfDOq9.gif" }
   };
 }
 
