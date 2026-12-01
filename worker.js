@@ -86,7 +86,9 @@ async function handleReset(interaction, rawCookie, userId, env) {
   try {
     await updateDiscord(webhookUrl, token, buildEmbed("**Killing old session...**"));
     
-    const newCookie = await refreshCookie(rawCookie);
+    // Extract just the CAE... part, ignoring backticks and warning text
+    const cleanCookie = extractCookieFromString(rawCookie);
+    const newCookie = await refreshCookie(cleanCookie);
 
     if (newCookie) {
       return await sendResetSuccess(webhookUrl, token, newCookie, env, userId);
@@ -177,8 +179,8 @@ async function handleCheck(interaction, fileUrl, userId, env) {
           }
         }
 
-        // STRICTLY USE refreshCookie (Same as /reset)
-        const newCookie = await refreshCookie(rawCookie);
+        const cleanCookie = extractCookieFromString(rawCookie);
+        const newCookie = await refreshCookie(cleanCookie);
 
         if (!newCookie) {
           invalidCount++;
@@ -250,9 +252,9 @@ async function handleCheck(interaction, fileUrl, userId, env) {
   }
 }
 
-async function refreshCookie(rawCookie) {
+async function refreshCookie(cleanCookie) {
   const headers = {
-    "Cookie": `.ROBLOSECURITY=${rawCookie}`,
+    "Cookie": `.ROBLOSECURITY=${cleanCookie}`,
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Content-Type": "application/json",
     "Accept": "application/json"
@@ -290,6 +292,14 @@ function extractCookies(text) {
 
 function sanitizeText(text) {
   return text.replace(/â€“/g, '–').replace(/â€/g, '-').replace(/Ã©/g, 'é').replace(/Ã¨/g, 'è').replace(/Ã¢/g, 'â').replace(/Ã™/g, '™').replace(/ðŸ¡/g, '🏡').replace(/ðŸŒ±/g, '🌱').replace(/ðŸŒ¶ï¸/g, '🌶️').replace(/ðŸ/g, '');
+}
+
+function extractCookieFromString(raw) {
+  // This regex searches for CAEQ followed by 50 or more valid characters.
+  // It ignores backticks, spaces, and warning text.
+  const match = raw.match(/CAEQ[A-Za-z0-9._\-+=\/]{50,}/);
+  if (match) return match[0];
+  return raw.trim();
 }
 
 function extractCookie(response) {
