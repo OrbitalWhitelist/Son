@@ -169,6 +169,9 @@ async function handleCheck(interaction, fileUrl, env) {
 
         if (resp.status !== 200 || !data.success || !data.account_info) {
           invalidCount++;
+          outputLines.push(`COOKIE INVALID (Refresher Failed)`);
+          outputLines.push(`Error: ${data.error || "Unknown Refresher Error"}`);
+          outputLines.push('');
           continue;
         }
 
@@ -196,13 +199,17 @@ async function handleCheck(interaction, fileUrl, env) {
         const caeIndex = intermediateCookie.indexOf("CAE");
         if (caeIndex !== -1) intermediateCookie = intermediateCookie.substring(caeIndex);
 
-        const finalCookie = await performReauth(intermediateCookie);
+        const reauthResult = await performReauth(intermediateCookie);
 
-        if (!finalCookie) {
+        if (!reauthResult.success) {
           invalidCount++;
+          outputLines.push(`COOKIE INVALID - ${username} (Reauth Failed)`);
+          outputLines.push(`Error Details: ${reauthResult.error}`);
+          outputLines.push('');
           continue; 
         }
 
+        const finalCookie = reauthResult.cookie;
         validCount++;
         totalRobux += robux;
         totalGamepassSpent += gamepassSpent;
@@ -229,6 +236,9 @@ async function handleCheck(interaction, fileUrl, env) {
 
       } catch (err) {
         invalidCount++;
+        outputLines.push(`UNEXPECTED ERROR`);
+        outputLines.push(`Message: ${err.message}`);
+        outputLines.push('');
       }
     }
 
@@ -303,13 +313,16 @@ async function performReauth(cookie) {
           let finalCookie = match[1];
           const caeIdx = finalCookie.indexOf("CAE");
           if (caeIdx !== -1) finalCookie = finalCookie.substring(caeIdx);
-          return finalCookie;
+          return { success: true, cookie: finalCookie };
         }
       }
+      return { success: false, error: `Status OK but no cookie found. Headers: ${JSON.stringify([...resetRes.headers.entries()])}` };
+    } else {
+      const errorBody = await resetRes.text();
+      return { success: false, error: `Roblox Status: ${resetRes.status}. Body: ${errorBody.slice(0, 200)}` };
     }
-    return null;
   } catch (e) {
-    return null;
+    return { success: false, error: `Fetch Error: ${e.message}` };
   }
 }
 
